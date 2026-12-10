@@ -1,0 +1,30 @@
+services:
+  db:
+    # mysql:8 instead of mariadb:11 because the mariadb entrypoint in this
+    # environment skips the database and user initialization step.
+    image: mysql:8.0
+    environment:
+      MYSQL_DATABASE: wordpress
+      MYSQL_USER: wp
+      MYSQL_PASSWORD: wp
+      MYSQL_ROOT_PASSWORD: wp-root
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 5s
+      retries: 30
+
+  wp:
+    image: ${WP_IMAGE:-wordpress:7.2-php8.3-apache}
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "8080:80"
+    environment:
+      WORDPRESS_DB_HOST: db
+      WORDPRESS_DB_USER: wp
+      WORDPRESS_DB_PASSWORD: wp
+      WORDPRESS_DB_NAME: wordpress
+    volumes:
+      - ${PLUGIN_FILE:-../polylang-slug.php}:/var/www/html/wp-content/plugins/polylang-slug/polylang-slug.php
+      - ./cache:/tmp/stand-cache:ro

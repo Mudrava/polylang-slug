@@ -16,7 +16,7 @@
  * Plugin URI:        https://github.com/grappler/polylang-slug
  * GitHub Plugin URI: https://github.com/grappler/polylang-slug
  * Description:       Allows same slug for multiple languages in Polylang
- * Version:           0.2.3
+ * Version:           0.3.0
  * Requires at least: 4.0
  * Requires PHP:      5.3
  * Author:            Ulrich Pogson
@@ -150,17 +150,29 @@ function polylang_slug_filter_queries( $query ) {
 	// " AND pll_tr.term_taxonomy_id IN (" . implode(',', $languages) . ")".
 	$where_clause = polylang_slug_model_post_where_clause( $lang );
 
-	$query = preg_match(
+	$is_well_formed_sql = preg_match(
 		"#(SELECT .* (?=FROM))(FROM .* (?=WHERE))(?:(WHERE .*(?=ORDER))|(WHERE .*$))(.*)#",
 		polylang_slug_standardize_query( $query ),
 		$matches
 	);
 
-	// Reindex array numerically $matches[3] and $matches[4] are not added together thus leaving a gap. With this $matches[5] moves up to $matches[4]
-	$matches = array_values( $matches );
+	// Leave the query untouched when its structure does not match the expected shape.
+	if ( ! $is_well_formed_sql ) {
+		return $query;
+	}
 
-	// SELECT, FROM, INNER JOIN, WHERE, WHERE CLAUSE (additional), ORBER BY (if included)
-	$sql_query = $matches[1] . $matches[2] . $join_clause . $matches[3] . $where_clause . $matches[4];
+	// Reindex array numerically. Groups 3 and 4 are the two WHERE alternatives:
+	// the alternative that did not match stays as an empty string, so the WHERE
+	// clause lives in group 3 when ORDER BY is present and in group 4 when it
+	// is not. The trailing ORDER BY part always lives in group 5.
+	$where_part = ( '' !== $matches[3] ) ? $matches[3] : $matches[4];
+	$order_part = isset( $matches[5] ) ? $matches[5] : '';
+
+	// SELECT, FROM, INNER JOIN, WHERE, WHERE CLAUSE (additional), ORDER BY (if included).
+	// Explicit spaces are required between the clauses: the Polylang join clause
+	// has no trailing space and would otherwise fuse with WHERE (wp_posts.IDWHERE),
+	// and the where clause would fuse with ORDER BY.
+	$sql_query = $matches[1] . $matches[2] . $join_clause . ' ' . $where_part . $where_clause . ( '' !== $order_part ? ' ' . $order_part : '' );
 
 	/**
 	 * Disable front end query modification.
